@@ -69,12 +69,32 @@ end
 
 const _JLD2_LOAD_LOCK = ReentrantLock()
 
+function incubation_period_ratios(initial)
+  raw = get(initial, "incubation_period_ratio", Dict())
+  raw isa AbstractVector && return raw
+  raw isa AbstractDict || throw(ArgumentError("incubation_period_ratio must be a table or array"))
+  strains = Dict("Chinese"=>MocosSim.ChineseStrain, "Original"=>MocosSim.ChineseStrain,
+                 "British"=>MocosSim.BritishStrain, "Alpha"=>MocosSim.BritishStrain,
+                 "Delta"=>MocosSim.DeltaStrain, "Omicron"=>MocosSim.OmicronStrain)
+  values = Any[1.0 for _ in 1:MocosSim.NUM_STRAINS]
+  seen = Set{MocosSim.StrainKind}()
+  for (name, factor) in raw
+    haskey(strains, name) || throw(ArgumentError("Unknown incubation variant: $name"))
+    strain = strains[name]
+    strain in seen && throw(ArgumentError("Duplicate incubation variant: $name"))
+    push!(seen, strain)
+    values[Int(strain)] = factor
+  end
+  values
+end
+
 function read_params(config, rng::AbstractRNG)
   initial = config["initial_conditions"]
   progression_params = MocosSim.make_progression_params(
     Float64(get(initial, "hospitalization_ratio", 1.0)),
     Float64(get(initial, "hospitalization_multiplier", 1.0)),
     Float64(get(initial, "death_multiplier", 1.0));
+    incubation_period_ratio=incubation_period_ratios(initial),
     hospitalization_multiplier_by_age=get(initial, "hospitalization_multiplier_by_age", Dict()))
 
   population_path = config["population_path"] # <= JSON
