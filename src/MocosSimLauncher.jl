@@ -21,6 +21,7 @@ const OptTimePoint = Union{Missing, MocosSim.TimePoint}
 optreal2float32(optreal::Union{Missing,T} where T<:Real) = ismissing(optreal) ? NaN32 : Float32(optreal)
 
 include("cmd_parsing.jl")
+include("episode_reporting.jl")
 include("callback.jl")
 include("load_params.jl")
 include("outputs.jl")
@@ -54,6 +55,8 @@ function load_resume_state(path::AbstractString)
     try
       state = read(f, "state")
       callback = read(f, "callback")
+      callback isa DetectionCallback && hasproperty(callback, :days) ||
+        throw(ArgumentError("Checkpoint predates episode reporting. Start a fresh trajectory to recover earlier events."))
       trajectory_id = haskey(f, "trajectory_id") ? Int(read(f, "trajectory_id")) : 0
       checkpoint_time = haskey(f, "checkpoint_time") ? MocosSim.TimePoint(read(f, "checkpoint_time")) : MocosSim.TimePoint(0)
       window_start = haskey(f, "window_start") ? MocosSim.TimePoint(read(f, "window_start")) : checkpoint_time
@@ -135,7 +138,8 @@ function launch(args::AbstractVector{<:AbstractString}; extra_outputs::AbstractV
   end
   @info "allocating simulation states"
   states = [MocosSim.SimState(num_individuals) for _ in 1:nthreads()]
-  callbacks = [DetectionCallback(num_individuals, max_num_infected, time_limit) for _ in 1:nthreads()]
+  dump_episodes = cmd_args["output-run-dump-prefix"] !== nothing
+  callbacks = [DetectionCallback(num_individuals, max_num_infected, time_limit; dump_episodes) for _ in 1:nthreads()]
   contexts = [TrajectoryContext() for _ in 1:nthreads()]
   outputs = make_outputs(cmd_args, num_trajectories)
   append!(outputs, extra_outputs)
@@ -209,6 +213,11 @@ function launch(args::AbstractVector{<:AbstractString}; extra_outputs::AbstractV
       end
     else
       resumed_state, resumed_callback, _, resumed_time, resumed_window_start = load_resume_state(resume_checkpoint)
+      if cmd_args["output-run-dump-prefix"] !== nothing && isnothing(resumed_callback.episodes)
+        throw(ArgumentError("Episode dump must be enabled when creating the checkpoint"))
+      end
+      resumed_callback = @set resumed_callback.time_limit = time_limit
+      resumed_callback = @set resumed_callback.max_num_infected = UInt32(max_num_infected)
       states[threadid()] = resumed_state
       callbacks[threadid()] = resumed_callback
       state = resumed_state

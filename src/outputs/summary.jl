@@ -12,17 +12,14 @@ struct Summary <: Output
     zeros(UInt32, num_trajectories))
 end
 
-time_or_nan(e) = MocosSim.istransmission(e) ? Float32(MocosSim.time(e)) : NaN32
-
 function pushtrajectory!(s::Summary, trajectory_id::Integer, ::Base.AbstractLock, state::MocosSim.SimState, ::MocosSim.SimParams, cb::DetectionCallback)
-  forest = state.forest
-  infections = hasproperty(forest, :infections) ? forest.infections : forest.inedges
-  max_time = maximum(MocosSim.time, infections; init=0.0)
-  s.last_infections[trajectory_id] = max_time
-  s.num_infections[trajectory_id] = count(MocosSim.istransmission, infections)
-  counts = Vector{UInt32}(undef, ceil(Int, max_time))
-  s.peak_daily_infections[trajectory_id] = maximum(daily!(time_or_nan, counts, infections), init=0)
-  s.peak_daily_detections[trajectory_id] = maximum(daily!(counts, skipmissing(cb.detection_times)), init=0)
+  days = reported_days(state, cb)
+  infections = state.forest.infections
+  last_id = findlast(e -> MocosSim.time(e) < length(days), infections)
+  s.last_infections[trajectory_id] = isnothing(last_id) ? 0 : MocosSim.time(infections[last_id])
+  s.num_infections[trajectory_id] = sum(d -> day_total(d, INFECTIONS), days; init=0)
+  s.peak_daily_infections[trajectory_id] = maximum(d -> day_total(d, INFECTIONS), days; init=0)
+  s.peak_daily_detections[trajectory_id] = maximum(d -> day_total(d, DETECTIONS), days; init=0)
   nothing
 end
 

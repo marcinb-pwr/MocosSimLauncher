@@ -218,6 +218,8 @@ end
     state = MocosSim.SimState(MocosSim.numindividuals(params))
     callback = Launcher.DetectionCallback(3)
 
+    # A real detection callback runs after registration of its infection.
+    push!(state.forest, MocosSim.Event(Val(MocosSim.OutsideInfectionEvent), 0.0, 1, MocosSim.ChineseStrain))
     detection = MocosSim.Event(
       Val(MocosSim.DetectionEvent), 1.0, 1, MocosSim.FromTracingDetection)
     tracing = MocosSim.Event(
@@ -462,3 +464,5 @@ end
     end
   end
 end
+
+include("reinfections.jl")
