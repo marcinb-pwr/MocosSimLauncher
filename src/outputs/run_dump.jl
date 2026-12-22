@@ -4,12 +4,35 @@ struct RunDump <: Output
 end
 RunDump(path_prefix::AbstractString, ::Integer) = RunDump(path_prefix)
 
+function save_episode_dump(group, state, cb)
+  dump = cb.episodes
+  isnothing(dump) && error("Missing episode history for run dump")
+  infections = state.forest.infections
+  length(infections) == length(dump.progressions) || error("Infection history and episode dump differ")
+  horizon = length(reported_days(state, cb))
+  n = something(findlast(e -> MocosSim.time(e) < horizon, infections), 0)
+  events = @view infections[1:n]
+  group["subject_ids"] = MocosSim.subject.(events)
+  group["source_ids"] = MocosSim.source.(events)
+  group["contact_kinds"] = UInt8.(MocosSim.contactkind.(events))
+  group["strain_kinds"] = UInt8.(MocosSim.strainkind.(events))
+  group["infections"] = Float64.(MocosSim.time.(events))
+  observed(t) = ismissing(t) || t >= horizon ? NaN : Float64(t)
+  group["detections"] = Float64[observed(dump.detections[i]) for i in 1:n]
+  group["detection_types"] = UInt8[isnan(observed(dump.detections[i])) ? 0 : dump.kinds[i] for i in 1:n]
+  for (key, field) in (("deaths", :death_time), ("hospitalizations", :severe_symptoms_time),
+                       ("recovery_times", :recovery_time), ("incubation_times", :incubation_time))
+    group[key] = Float64[observed(Float64(MocosSim.time(events[i])) +
+                                  getproperty(dump.progressions[i], field)) for i in 1:n]
+  end
+end
 
 function pushtrajectory!(d::RunDump, trajectory_id::Integer, writelock::Base.AbstractLock, state::MocosSim.SimState, params::MocosSim.SimParams, callback::DetectionCallback)
   try lock(writelock)
     f = jldopen(d.path_prefix*"_$trajectory_id.jld2", "w", compress=true)
     try
       dict = JLD2.Group(f, string(trajectory_id))
+      save_episode_dump(JLD2.Group(dict, "episodes"), state, callback)
       num_individuals = MocosSim.numindividuals(state)
       infection_times = Vector{OptTimePoint}(missing, num_individuals)
       detection_times = Vector{OptTimePoint}(missing, num_individuals)

@@ -11,11 +11,14 @@ struct DetectionCallback
     transmission_sources::Vector{UInt32}
     transmission_types::Vector{UInt8}
 
+    days::Vector{DayCounts}
+    episodes::Union{Nothing,EpisodeDump}
     max_num_infected::UInt32
     time_limit::MocosSim.TimePoint
 end
 
-DetectionCallback(sz::Integer, max_num_infected::Integer=10^8, time_limit::MocosSim.TimePoint=typemax(MocosSim.TimePoint)) = DetectionCallback(
+DetectionCallback(sz::Integer, max_num_infected::Integer=10^8, time_limit::MocosSim.TimePoint=typemax(MocosSim.TimePoint);
+                  dump_episodes::Bool=false) = DetectionCallback(
     Vector{OptTimePoint}(missing, sz),
     fill(UInt8(0), sz),
     Vector{OptTimePoint}(missing, sz),
@@ -24,6 +27,8 @@ DetectionCallback(sz::Integer, max_num_infected::Integer=10^8, time_limit::Mocos
     Vector{OptTimePoint}(missing, sz),
     fill(UInt32(0), sz),
     fill(UInt8(0), sz),
+    DayCounts[],
+    dump_episodes ? EpisodeDump() : nothing,
     max_num_infected,
     time_limit
 )
@@ -47,6 +52,8 @@ function reset!(context::TrajectoryContext)
 end
 
 function reset!(cb::DetectionCallback)
+  empty!(cb.days)
+  isnothing(cb.episodes) || reset!(cb.episodes)
   fill!(cb.detection_times, missing)
   fill!(cb.detection_types, 0)
   fill!(cb.tracing_times, missing)
@@ -81,16 +88,32 @@ end
 
 function (cb::DetectionCallback)(event::MocosSim.Event, state::MocosSim.SimState, params::MocosSim.SimParams, context::TrajectoryContext=TrajectoryContext())
   eventkind = MocosSim.kind(event)
-  contactkind = MocosSim.contactkind(event)
   subject = MocosSim.subject(event)
+  dump = cb.episodes
   if MocosSim.isdetection(eventkind)
+    record_detection!(cb.days, event, state, params)
     cb.detection_times[subject] = MocosSim.time(event)
     cb.detection_types[subject] = MocosSim.detectionkind(event) |> UInt8
+    if dump !== nothing
+      episode = MocosSim.recentinfectionof(state.forest, subject)
+      dump.detections[episode] = MocosSim.time(event)
+      dump.kinds[episode] = cb.detection_types[subject]
+    end
   elseif MocosSim.istracing(eventkind)
     cb.tracing_times[subject] = MocosSim.time(event)
     cb.tracing_sources[subject] = MocosSim.source(event)
     cb.tracing_types[subject] = MocosSim.tracingkind(event) |> UInt8
   elseif MocosSim.istransmission(eventkind)
+    progression = state.progressions[subject]
+    record_infection!(cb.days, event, params, progression, !ismissing(cb.transmission_times[subject]))
+    if dump !== nothing
+      push!(dump.progressions, progression)
+      push!(dump.detections, missing)
+      push!(dump.kinds, UInt8(MocosSim.NoDetection))
+    end
+    # Legacy arrays are a snapshot of the latest episode for each individual.
+    cb.detection_times[subject] = missing
+    cb.detection_types[subject] = UInt8(MocosSim.NoDetection)
     cb.transmission_times[subject] = MocosSim.time(event)
     cb.transmission_sources[subject] = MocosSim.source(event)
     cb.transmission_types[subject] = MocosSim.contactkind(event) |> UInt8
