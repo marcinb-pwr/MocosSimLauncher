@@ -245,8 +245,8 @@ uuid = "a63ad114-7e13-5084-954f-fe012c677804"
 
 [[deps.MocosSim]]
 deps = ["CodecZlib", "DataFrames", "DataStructures", "Distributions", "FixedPointNumbers", "LinearAlgebra", "Random", "SaferIntegers", "Setfield", "SortingAlgorithms", "StaticArrays"]
-git-tree-sha1 = "22e63a6ddcb7341ff4035cbebe8aecb246f09ce1"
-repo-rev = "ce086f61c621004caab0541fbfac9c60eaec69d6"
+git-tree-sha1 = "cef779ad0ebe518acb207b9992fe32ffc69e8b79"
+repo-rev = "44e651166a6e2623d3f156e6a013fa9ab1eb1344"
 repo-url = "https://github.com/marcinb-pwr/MocosSim"
 uuid = "af72bc66-7bc2-4ee8-90df-e21de508fcd7"
 version = "0.4.2"

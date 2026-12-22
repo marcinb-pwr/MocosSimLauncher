@@ -104,3 +104,21 @@ Pre uses observed source onset and negative SI requires both onsets (percent).
 Unique source incubation counts each transmitting episode once per channel.
 Matched GI and both matched incubation means use the SI subset. Early termination
 and censoring can bias these summaries. Check last_event against limit.
+
+### Incubation by variant
+
+Set `initial_conditions.incubation_period_ratio` in JSON or TOML. For example,
+the following neutral configuration explicitly sets Omicron and leaves all
+other strains at their default of 1.0.
+
+```toml
+[initial_conditions.incubation_period_ratio]
+Omicron = 1.0
+```
+
+Use Original (Chinese), Alpha (British), Delta or Omicron. Names are case
+sensitive. A four-element array follows that same order. Ratios must be
+positive finite numbers. The old unused `incubation_ratio` key stays ignored.
+Each factor multiplies both infection-to-first-symptom time and latency for
+the episode's strain. Later intervals relative to onset stay fixed. These
+are dimensionless factors, not durations in days. See MocosSim PR #6.

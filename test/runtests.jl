@@ -482,3 +482,24 @@ include("reinfections.jl")
   @test g["si"].total == g["gi_matched"].total + g["inc_b_matched"].total - g["inc_a_matched"].total
   @test !isempty(JSON.parse(JSON.json(Launcher.timing_rows(Launcher.TimingGroups((true,2)=>g)))))
 end
+
+@testset "Incubation by strain in JSON and TOML" begin
+  mktempdir() do directory
+    cfg = minimal_config(write_test_population(joinpath(directory, "population.jld2")))
+    ratios(c) = Launcher.read_params(c, MersenneTwister(7)).progression_params.incubation_period_ratio
+    initial = cfg["initial_conditions"]
+    @test ratios(cfg) == (1.,1.,1.,1.)
+    initial["incubation_ratio"] = [1.,1.,1.,0.9]
+    @test ratios(cfg) == (1.,1.,1.,1.)
+    for raw in (Dict("Alpha"=>1.1, "Omicron"=>0.9), [1.,1.1,1.,0.9])
+      initial["incubation_period_ratio"] = raw
+      for c in (JSON.parse(JSON.json(cfg)), TOML.parse(sprint(TOML.print, cfg)))
+        @test ratios(c) == (1.,1.1,1.,0.9)
+      end
+    end
+    for bad in (Dict("Other"=>1), Dict("British"=>1,"Alpha"=>1), [1], Dict("Delta"=>0), true)
+      initial["incubation_period_ratio"] = bad
+      @test_throws ArgumentError ratios(cfg)
+    end
+  end
+end
