@@ -442,8 +442,10 @@ end
       config_path,
       "--output-summary", summary_path,
       "--output-daily", daily_path,
+      "--output-transmission-prefix", joinpath(directory, "timing"),
     ]; extra_outputs=[infection_counts])
     trajectory_id, infection_count = only(infection_counts.records)
+    @test JSON.parsefile(joinpath(directory, "timing_1.json"))["schema"] == "mocos-timing-1"
     @test trajectory_id == 1 && infection_count >= 1
 
     jldopen(summary_path, "r") do file
@@ -466,3 +468,17 @@ end
 end
 
 include("reinfections.jl")
+
+@testset "Timing pairs, censoring and repeated sources" begin
+  g = Launcher.TimingGroup()
+  seen = falses(3)
+  for b in 2:3
+    Launcher.timing_pair!(g, 1, b, [0.,2.,6.], [1.,3.,NaN], [5.,4.5,NaN], seen)
+  end
+  @test g["gi"].n == g["inc_source"].n == 2
+  @test g["inc_unique"].n == g["si"].n == g["latent_target"].n == 1
+  @test g["pre"].total == g["negative"].total == 100
+  @test g["si"].bins[-1] == 1
+  @test g["si"].total == g["gi_matched"].total + g["inc_b_matched"].total - g["inc_a_matched"].total
+  @test !isempty(JSON.parse(JSON.json(Launcher.timing_rows(Launcher.TimingGroups((true,2)=>g)))))
+end

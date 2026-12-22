@@ -11,6 +11,9 @@ function parse_commandline(args::AbstractVector{T} where T<:AbstractString)
     "--output-params-dump"
       help = "path where genereated simulation parameters (SimParams) are dumped"
       arg_type = String
+    "--output-transmission-prefix"
+      help = "write per-trajectory transmission timing summaries as PREFIX_ID.json (fresh runs only)"
+      arg_type = String
 		"--output-run-dump-prefix"
       help = "prefix that will be added to a filename were full output for each run should be written. Each subsequent trajectory i will be saved under  \$prefix_\$i.jld2"
       arg_type = String

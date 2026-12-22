@@ -23,6 +23,7 @@ optreal2float32(optreal::Union{Missing,T} where T<:Real) = ismissing(optreal) ? 
 include("cmd_parsing.jl")
 include("episode_reporting.jl")
 include("callback.jl")
+include("transmission_report.jl")
 include("load_params.jl")
 include("outputs.jl")
 include("scoring.jl")
@@ -138,6 +139,9 @@ function launch(args::AbstractVector{<:AbstractString}; extra_outputs::AbstractV
   end
   @info "allocating simulation states"
   states = [MocosSim.SimState(num_individuals) for _ in 1:nthreads()]
+  timing_prefix = get(cmd_args, "output-transmission-prefix", nothing)
+  timing_prefix !== nothing && resume_checkpoint !== nothing &&
+    throw(ArgumentError("Transmission diagnostics require a fresh trajectory"))
   dump_episodes = cmd_args["output-run-dump-prefix"] !== nothing
   callbacks = [DetectionCallback(num_individuals, max_num_infected, time_limit; dump_episodes) for _ in 1:nthreads()]
   contexts = [TrajectoryContext() for _ in 1:nthreads()]
@@ -234,7 +238,14 @@ function launch(args::AbstractVector{<:AbstractString}; extra_outputs::AbstractV
 
     try
       local callback_wrapper = (event, simstate, simparams) -> callback(event, simstate, simparams, context)
-      MocosSim.simulate!(state, params, callback_wrapper)
+      if timing_prefix === nothing
+        MocosSim.simulate!(state, params, callback_wrapper)
+      else
+        report = transmission_run!(state, params, callback_wrapper, trajectory_id, Float64(time_limit))
+        open("$(timing_prefix)_$(trajectory_id).json", "w") do io
+          JSON.print(io, report)
+        end
+      end
       for o in outputs
         pushtrajectory!(o, trajectory_id, writelock, state, params, callback)
       end

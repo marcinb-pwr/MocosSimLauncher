@@ -82,3 +82,25 @@ Run the regression tests with Julia 1.7.0 from the launcher directory.
 ```sh
 julia --startup-file=no --project=. test/runtests.jl
 ```
+
+### Transmission timing audit
+
+Add `--output-transmission-prefix timing` to a fresh launch. Each trajectory
+writes `timing_ID.json` for MocosSimVisualizations/scripts/transmission_report.jl.
+Use stop_simulation_time = 240 for [0,240). Runs start at zero even if a scoring
+window starts later. Resume is rejected because earlier attempts are unavailable.
+The optional observer mirrors the pinned engine event loop without RNG calls.
+It uses memory proportional to infections and realized links. Existing daily
+series and old episode dumps cannot recover rejected attempts.
+
+Each row contains a channel, source household size, metric, denominator n,
+sum, mean and floor-day bins [d,d+1). Planned GI includes all dequeued
+TransmissionEvents before the limit, including rejected ones. Events still
+queued at termination are excluded. The source is its latest infection episode
+at dispatch. Imports have no incoming link. Realized GI counts accepted links.
+Latencies use observed infectiousness events. Incubation uses the first observed
+mild or severe onset. Missing endpoints are excluded per metric without imputation.
+Pre uses observed source onset and negative SI requires both onsets (percent).
+Unique source incubation counts each transmitting episode once per channel.
+Matched GI and both matched incubation means use the SI subset. Early termination
+and censoring can bias these summaries. Check last_event against limit.
